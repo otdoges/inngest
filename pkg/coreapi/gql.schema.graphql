@@ -418,6 +418,10 @@ type RunHistoryWaitForEvent {
   eventName: String!
   expression: String
   timeout: Time!
+  lookbackTimestamp: Time
+  lookbackDuration: String
+  lookbackMatched: Boolean
+  lookbackMatchedEventID: ULID
 }
 
 type RunHistoryWaitResult {
@@ -550,6 +554,8 @@ type WaitForEventStepInfo {
   timeout: Time!
   foundEventID: ULID
   timedOut: Boolean
+  lookbackTimestamp: Time
+  lookbackDuration: String
 }
 
 type WaitForSignalStepInfo {

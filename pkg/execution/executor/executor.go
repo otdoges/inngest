@@ -4168,6 +4168,11 @@ func (e *executor) handleGeneratorWaitForEvent(ctx context.Context, runCtx execu
 	opcode := gen.Op.String()
 	now := time.Now()
 
+	lookbackTS, lookbackDur, err := opts.LookbackWindow(now)
+	if err != nil {
+		e.log.Warn("invalid lookback configuration for waitForEvent", "error", err)
+	}
+
 	sid := run.NewSpanID(ctx)
 	// NOTE: the context here still contains the execSpan's traceID & spanID,
 	// which is what we want because that's the parent that needs to be referenced later on
@@ -4199,8 +4204,24 @@ func (e *executor) handleGeneratorWaitForEvent(ctx context.Context, runCtx execu
 		Metadata: map[string]any{
 			consts.OtelPropagationKey: carrier,
 		},
-		ParallelMode: gen.ParallelMode(),
-		CreatedAt:    now,
+		ParallelMode:     gen.ParallelMode(),
+		CreatedAt:        now,
+		LookbackTS:       lookbackTS,
+		LookbackDuration: lookbackDur,
+	}
+
+	var lookbackMatch *cqrs.Event
+	if lookbackTS != nil {
+		match, err := e.findLookbackMatch(ctx, pause, runCtx.Metadata().ID.Tenant, *lookbackTS, now)
+		if err != nil {
+			e.log.Warn("error searching historical events for waitForEvent lookback", "error", err, "run_id", runCtx.Metadata().ID.RunID.String(), "fn_id", runCtx.Metadata().ID.FunctionID.String())
+		}
+		if match != nil {
+			lookbackMatch = match
+			pause.LookbackMatched = true
+			id := match.GetInternalID().String()
+			pause.LookbackMatchedEventID = &id
+		}
 	}
 
 	// SDK-based event coordination is called both when an event is received
@@ -4271,7 +4292,95 @@ func (e *executor) handleGeneratorWaitForEvent(ctx context.Context, runCtx execu
 		go e.OnWaitForEvent(context.WithoutCancel(ctx), *runCtx.Metadata(), lifecycleItem, gen, pause)
 	}
 
+	if lookbackMatch != nil {
+		res := execution.HandlePauseResult{}
+		matchLog := e.log.With(
+			"pause_id", pause.ID.String(),
+			"run_id", pause.Identifier.RunID.String(),
+			"workflow_id", pause.Identifier.FunctionID.String(),
+			"strategy", "lookback",
+		)
+		if err := e.handlePause(ctx, lookbackMatch, lookbackMatch.GetInternalID(), &pause, &res, matchLog); err != nil {
+			return fmt.Errorf("failed to resume pause via lookback match: %w", err)
+		}
+		return nil
+	}
+
 	return err
+}
+
+// findLookbackMatch searches historical events within the provided window for a pause.
+// It returns the first matching event (newest first) that satisfies the pause's expression.
+func (e *executor) findLookbackMatch(ctx context.Context, pause state.Pause, tenant sv2.Tenant, since time.Time, until time.Time) (*cqrs.Event, error) {
+	if e.traceReader == nil {
+		return nil, nil
+	}
+	if pause.Event == nil || *pause.Event == "" {
+		return nil, nil
+	}
+
+	var (
+		evaluator expressions.Evaluator
+		exprStr   = pause.GetExpression()
+	)
+
+	if exprStr != "" {
+		ev, err := e.newExpressionEvaluator(ctx, exprStr)
+		if err != nil {
+			return nil, fmt.Errorf("compile lookback expression: %w", err)
+		}
+		evaluator = ev
+	}
+
+	cursor := (*ulid.ULID)(nil)
+	limit := cqrs.MaxEvents
+
+	for {
+		opts := &cqrs.WorkspaceEventsOpts{
+			Cursor:                cursor,
+			Limit:                 limit,
+			Names:                 []string{*pause.Event},
+			Oldest:                since,
+			Newest:                until,
+			IncludeInternalEvents: false,
+		}
+
+		evts, err := e.traceReader.GetEvents(ctx, tenant.AccountID, tenant.EnvID, opts)
+		if err != nil {
+			return nil, err
+		}
+		if len(evts) == 0 {
+			return nil, nil
+		}
+
+		for _, evt := range evts {
+			if evt == nil {
+				continue
+			}
+			if evaluator != nil {
+				val, err := evaluator.Evaluate(ctx, expressions.NewData(map[string]any{
+					"async": evt.Event().Map(),
+				}))
+				if err != nil {
+					e.log.Warn("lookback expression evaluation failed", "error", err)
+					continue
+				}
+				matched, _ := val.(bool)
+				if !matched {
+					continue
+				}
+			}
+
+			return evt, nil
+		}
+
+		if len(evts) < limit {
+			return nil, nil
+		}
+
+		last := evts[len(evts)-1].GetInternalID()
+		cursor = &last
+	}
 }
 
 func (e *executor) newExpressionEvaluator(ctx context.Context, expr string) (expressions.Evaluator, error) {

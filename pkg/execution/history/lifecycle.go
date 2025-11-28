@@ -466,7 +466,7 @@ func (l lifecycle) OnWaitForEvent(
 	md sv2.Metadata,
 	item queue.Item,
 	op state.GeneratorOpcode,
-	_ state.Pause,
+	pause state.Pause,
 ) {
 	groupID, err := toUUID(item.GroupID)
 	if err != nil {
@@ -481,6 +481,23 @@ func (l lifecycle) OnWaitForEvent(
 	opts, _ := op.WaitForEventOpts()
 	expires, _ := opts.Expires()
 	stepName := op.UserDefinedName()
+
+	var lookbackTS *time.Time
+	var lookbackDur *time.Duration
+	var lookbackMatchedEvent *ulid.ULID
+
+	if pause.LookbackTS != nil {
+		lookbackTS = pause.LookbackTS
+	}
+	if pause.LookbackDuration != nil {
+		lookbackDur = pause.LookbackDuration
+	}
+	if pause.LookbackMatchedEventID != nil {
+		if parsed, err := ulid.Parse(*pause.LookbackMatchedEventID); err == nil {
+			lookbackMatchedEvent = &parsed
+		}
+	}
+
 	// nothing right now.
 	h := History{
 		ID:              ulid.MustNew(ulid.Now(), rand.Reader),
@@ -498,9 +515,13 @@ func (l lifecycle) OnWaitForEvent(
 		StepName:        &stepName,
 		StepID:          &op.ID,
 		WaitForEvent: &WaitForEvent{
-			EventName:  opts.Event,
-			Expression: opts.If,
-			Timeout:    expires,
+			EventName:              opts.Event,
+			Expression:             opts.If,
+			Timeout:                expires,
+			LookbackTimestamp:      lookbackTS,
+			LookbackDuration:       lookbackDur,
+			LookbackMatched:        pause.LookbackMatched,
+			LookbackMatchedEventID: lookbackMatchedEvent,
 		},
 		BatchID: md.Config.BatchID,
 	}

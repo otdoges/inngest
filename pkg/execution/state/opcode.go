@@ -396,9 +396,19 @@ func (r *RunOpts) UnmarshalAny(a any) error {
 	return nil
 }
 
+type WaitForEventLookback struct {
+	// Duration represents an optional lookback duration such as "1h" or "24h".
+	// This is parsed using the same duration parser as timeouts.
+	Duration *string `json:"duration,omitempty"`
+	// Timestamp represents an optional Unix timestamp in milliseconds to begin
+	// searching for historical events. Takes precedence over Duration when set.
+	Timestamp *int64 `json:"timestamp,omitempty"`
+}
+
 type WaitForEventOpts struct {
-	Timeout string  `json:"timeout"`
-	If      *string `json:"if"`
+	Timeout  string                `json:"timeout"`
+	If       *string               `json:"if"`
+	Lookback *WaitForEventLookback `json:"lookback,omitempty"`
 	// Event is taken from GeneratorOpcode.Name if this is empty.
 	Event string `json:"event"`
 }
@@ -421,6 +431,44 @@ func (w *WaitForEventOpts) UnmarshalAny(a any) error {
 	}
 	*w = opts
 	return nil
+}
+
+// LookbackWindow returns the start time (inclusive) and duration for any lookback
+// configuration on the waitForEvent options. If no lookback is configured, both
+// returned values are nil.
+func (w WaitForEventOpts) LookbackWindow(now time.Time) (*time.Time, *time.Duration, error) {
+	if w.Lookback == nil {
+		return nil, nil, nil
+	}
+
+	lb := w.Lookback
+	if lb.Timestamp != nil && lb.Duration != nil {
+		return nil, nil, fmt.Errorf("lookback timestamp and duration are mutually exclusive")
+	}
+
+	if lb.Timestamp != nil {
+		ts := time.UnixMilli(*lb.Timestamp)
+		if ts.After(now) {
+			// Ignore future timestamps; no lookback needed.
+			return nil, nil, nil
+		}
+		return &ts, nil, nil
+	}
+
+	if lb.Duration != nil && *lb.Duration != "" {
+		dur, err := str2duration.ParseDuration(*lb.Duration)
+		if err != nil {
+			return nil, nil, err
+		}
+		if dur < 0 {
+			// Negative durations are treated as no lookback.
+			return nil, nil, nil
+		}
+		start := now.Add(-dur)
+		return &start, &dur, nil
+	}
+
+	return nil, nil, nil
 }
 
 func (w WaitForEventOpts) Expires() (time.Time, error) {

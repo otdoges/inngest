@@ -70,6 +70,14 @@ type WaitForEvent struct {
 	EventName  string    `json:"event_name"`
 	Expression *string   `json:"expression"`
 	Timeout    time.Time `json:"timeout"`
+	// LookbackTimestamp marks the beginning of any retroactive search window.
+	LookbackTimestamp *time.Time `json:"lookback_timestamp,omitempty"`
+	// LookbackDuration stores the configured duration for the retroactive search window.
+	LookbackDuration *time.Duration `json:"lookback_duration,omitempty"`
+	// LookbackMatched indicates that a historical event satisfied the wait immediately.
+	LookbackMatched bool `json:"lookback_matched,omitempty"`
+	// LookbackMatchedEventID stores the matched event ID when LookbackMatched is true.
+	LookbackMatchedEventID *ulid.ULID `json:"lookback_matched_event_id,omitempty"`
 }
 
 type WaitResult struct {

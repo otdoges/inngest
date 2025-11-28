@@ -380,9 +380,13 @@ func sqlToRunHistory(item *sqlc.History) (*history_reader.RunHistory, error) {
 	if item.WaitForEvent.Valid {
 		if err := json.Unmarshal([]byte(item.WaitForEvent.String), &execHistoryWaitForEvent); err == nil && execHistoryWaitForEvent != nil {
 			waitForEvent = &history_reader.RunHistoryWaitForEvent{
-				EventName:  execHistoryWaitForEvent.EventName,
-				Expression: execHistoryWaitForEvent.Expression,
-				Timeout:    execHistoryWaitForEvent.Timeout,
+				EventName:              execHistoryWaitForEvent.EventName,
+				Expression:             execHistoryWaitForEvent.Expression,
+				Timeout:                execHistoryWaitForEvent.Timeout,
+				LookbackTimestamp:      execHistoryWaitForEvent.LookbackTimestamp,
+				LookbackDuration:       execHistoryWaitForEvent.LookbackDuration,
+				LookbackMatched:        execHistoryWaitForEvent.LookbackMatched,
+				LookbackMatchedEventID: execHistoryWaitForEvent.LookbackMatchedEventID,
 			}
 		}
 	}

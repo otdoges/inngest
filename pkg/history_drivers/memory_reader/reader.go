@@ -259,9 +259,13 @@ func toRunHistory(item history.History) (*history_reader.RunHistory, error) {
 	var waitForEvent *history_reader.RunHistoryWaitForEvent
 	if item.WaitForEvent != nil {
 		waitForEvent = &history_reader.RunHistoryWaitForEvent{
-			EventName:  item.WaitForEvent.EventName,
-			Expression: item.WaitForEvent.Expression,
-			Timeout:    item.WaitForEvent.Timeout,
+			EventName:              item.WaitForEvent.EventName,
+			Expression:             item.WaitForEvent.Expression,
+			Timeout:                item.WaitForEvent.Timeout,
+			LookbackTimestamp:      item.WaitForEvent.LookbackTimestamp,
+			LookbackDuration:       item.WaitForEvent.LookbackDuration,
+			LookbackMatched:        item.WaitForEvent.LookbackMatched,
+			LookbackMatchedEventID: item.WaitForEvent.LookbackMatchedEventID,
 		}
 	}
 

@@ -272,6 +272,25 @@ type Pause struct {
 	// timeframes are based on this timestamp (previously only available as the
 	// sort score in pause indexes).
 	CreatedAt time.Time `json:"ca"`
+
+	// LookbackTS is an optional timestamp to begin searching for past events retroactively.
+	// If set, the pause system will check for matching events that occurred before this pause
+	// was created, helping to resolve race conditions where an event arrives before waitForEvent
+	// is called.
+	LookbackTS *time.Time `json:"lbTS,omitempty"`
+
+	// LookbackDuration is an optional duration to look back from the pause creation time.
+	// If set, the system will search for matching events from (CreatedAt - LookbackDuration)
+	// to CreatedAt. Cannot be used together with LookbackTS.
+	LookbackDuration *time.Duration `json:"lbDur,omitempty"`
+
+	// LookbackMatched indicates whether a matching event was found during the lookback search.
+	// This is used to track successful retroactive matches and is set during pause creation.
+	LookbackMatched bool `json:"lbMatch,omitempty,omitzero"`
+
+	// LookbackMatchedEventID stores the ID of the event that matched during lookback search.
+	// This is populated when LookbackMatched is true, allowing for audit and debugging.
+	LookbackMatchedEventID *string `json:"lbMatchID,omitempty"`
 }
 
 func (p Pause) GetOpcode() enums.Opcode {

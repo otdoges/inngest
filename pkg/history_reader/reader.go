@@ -340,9 +340,13 @@ type RunHistorySleep struct {
 }
 
 type RunHistoryWaitForEvent struct {
-	EventName  string    `json:"eventName"`
-	Expression *string   `json:"expression"`
-	Timeout    time.Time `json:"timeout"`
+	EventName              string         `json:"eventName"`
+	Expression             *string        `json:"expression"`
+	Timeout                time.Time      `json:"timeout"`
+	LookbackTimestamp      *time.Time     `json:"lookbackTimestamp,omitempty"`
+	LookbackDuration       *time.Duration `json:"lookbackDuration,omitempty"`
+	LookbackMatched        bool           `json:"lookbackMatched,omitempty"`
+	LookbackMatchedEventID *ulid.ULID     `json:"lookbackMatchedEventID,omitempty"`
 }
 
 type RunHistoryWaitResult struct {
